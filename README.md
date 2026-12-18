@@ -74,6 +74,7 @@ uv pip install --python .venv/bin/python -e ".[dev]"
 ```
 
 Platform notes: [`docs/setup_spark.md`](docs/setup_spark.md), [`docs/setup_mac.md`](docs/setup_mac.md).
+Tesla dashcam footage on a Windows laptop: [`docs/tesla_dashcam_windows.md`](docs/tesla_dashcam_windows.md).
 
 ## Get the data
 
