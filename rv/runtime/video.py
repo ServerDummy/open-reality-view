@@ -17,6 +17,16 @@ def _encoders() -> str:
         return ""
 
 
+def _nvenc_works() -> bool:
+    """Listed is not usable: an older driver than ffmpeg's NVENC API fails at open, so try one tiny frame."""
+    try:
+        return subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "color=s=256x256:d=0.1",
+                               "-frames:v", "1", "-c:v", "h264_nvenc", "-f", "null", "-"],
+                              capture_output=True, timeout=20).returncode == 0
+    except Exception:
+        return False
+
+
 class VideoWriter:
     def __init__(self, path: str, fps: float, size: tuple[int, int], prefer: str = "auto"):
         self.size = size
@@ -24,7 +34,7 @@ class VideoWriter:
         self.cv = None
         if shutil.which("ffmpeg"):
             enc = _encoders()
-            if prefer in ("auto", "nvenc") and "h264_nvenc" in enc:
+            if prefer in ("auto", "nvenc") and "h264_nvenc" in enc and _nvenc_works():
                 codec = ["-c:v", "h264_nvenc", "-preset", "p5", "-cq", "20"]
             elif prefer in ("auto", "videotoolbox") and "h264_videotoolbox" in enc:
                 codec = ["-c:v", "h264_videotoolbox", "-q:v", "65"]

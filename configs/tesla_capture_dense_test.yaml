@@ -1,0 +1,66 @@
+# Tesla camera-only world model with the AV2 v7 stack on top (W35): same geometry as tesla_world.yaml (Depth Anything 3
+# multi-view, EoMT movers / sky), plus own-car point removal, floater filter, persistent sky panorama, road hole fill,
+# behind-roof haze, PBR ego car, Difix final pass and the motion-aware temporal history.
+geometry: da3
+da3_model: depth-anything/DA3NESTED-GIANT-LARGE   # CC-BY-NC (research); DA3METRIC-LARGE is Apache-2.0
+da3_past: 1   # 12 views per DA3 pass: leaves room for EoMT + Difix on a 12 GB GPU
+da3_past_every: 1
+da3_res: 504
+da3_segment: true
+rate_hz: 12
+realtime: false
+sync_geometry: true
+speed: 1.0
+max_skew_ms: 30.0
+decode_scale: 1
+layout: demo
+hfov_deg: 75.0
+max_radius_px: 8
+fill_holes: 1
+near_m: 4.0
+max_range_m: 150.0
+map_range_m: 200.0
+voxel_m: 0.04
+max_static: 20000000
+max_age_s: 30.0
+geometry_hz: 4
+car_voxel_m: 0.02
+projective_texture: false
+texture_memory: false
+map_keep: best
+carve_ratio: 0.88
+carve_confirm: 2
+neighbor_cell_m: 0.25
+sky_panorama: true
+ground_fill: true
+behind_fill: true
+ego_car: pbr
+stabilize: true
+stab_alpha: 0.9
+stab_alpha_mover: 0.4
+road_fringe_px: 12
+# v10 (W40): flat-road prior (EoMT road / pavement pixels onto the ego ground plane, < 40 m)
+flat_road: true
+# v11 (W41): environment + movers. depth to 150 m (was 60), depth-edge filter 1.06 -> 1.15 (camera-only depth is
+# noisy on every tree / facade edge: the strict filter deleted most of the surroundings), mover masks of the last 3
+# updates keep a passing truck out of the permanent map
+da3_mover_memory: 3
+# v12 (W42): rolling TSDF fusion of all cameras / updates; back-projection uses the fused, consistent depth
+tsdf: true
+tsdf_voxel_m: 0.15
+tsdf_half_m: 60.0
+tsdf_min_w: 0.5
+
+# own TeslaCam clips (scripts/teslacam_to_rv.py): whole clip, no mid-drive start; same stack as tesla_world_v12b
+da3_icp: true   # snap each depth update onto the map (dead-reckoned poses drift at highway speed)
+start_s: 8.0
+max_ticks: 84
+record_from_s: 2.0
+render_w: 640
+render_h: 360
+refine: null
+stride: 1
+min_show: 1
+min_neighbors: 0
+da3_edge_ratio: 1.3
+da3_conf_pct: 12

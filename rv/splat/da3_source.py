@@ -67,10 +67,13 @@ class DA3Source:
         """imgs: HxWx3 float 0..1 (stride grid) -> per image (movers, sky, road) HxW bool masks (EoMT panoptic)."""
         H, W = imgs[0].shape[:2]
         np_imgs = [(im.clamp(0, 1) * 255).byte().cpu().numpy() for im in imgs]
-        inp = self.seg_proc(images=np_imgs, return_tensors="pt").to(self.dev)
-        inp["pixel_values"] = inp["pixel_values"].half()
-        out = self.seg(**inp)
-        res = self.seg_proc.post_process_panoptic_segmentation(out, target_sizes=[im.shape[:2] for im in imgs])
+        res = []
+        for npi, im in zip(np_imgs, imgs):  # one image at a time: post-processing upsamples every query mask (12 GB GPUs)
+            inp = self.seg_proc(images=[npi], return_tensors="pt").to(self.dev)
+            inp["pixel_values"] = inp["pixel_values"].half()
+            out = self.seg(**inp)
+            res += self.seg_proc.post_process_panoptic_segmentation(out, target_sizes=[im.shape[:2]])
+            del out
         masks = []
         for im, r in zip(imgs, res):
             seg = r["segmentation"].to(self.dev)

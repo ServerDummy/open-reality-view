@@ -37,7 +37,26 @@ def load(model: str = "depth-anything/DA3NESTED-GIANT-LARGE", device: str | torc
         _stub("pycolmap")
     from depth_anything_3.api import DepthAnything3
 
-    return DepthAnything3.from_pretrained(model).to(device).eval()
+    net = DepthAnything3.from_pretrained(model).to(device).eval()
+    if torch.device(device).type == "cuda":
+        # 12 GB GPUs: store the ViT backbones' Linear weights (~1.4B params) in bf16 (-2.9 GB). DA3 already runs them
+        # under bf16 autocast; the hooks cover call paths without autocast (input -> bf16, output -> caller's dtype).
+        def _pre(m, args):
+            return (args[0].to(torch.bfloat16),) + args[1:]
+
+        def _post(m, args, out):
+            return out.to(m._in_dtype)
+
+        def _remember(m, args):
+            m._in_dtype = args[0].dtype
+
+        for n, m in net.named_modules():
+            if isinstance(m, torch.nn.Linear) and ".backbone." in f".{n}.":
+                m.to(torch.bfloat16)
+                m.register_forward_pre_hook(_remember)
+                m.register_forward_pre_hook(_pre)
+                m.register_forward_hook(_post)
+    return net
 
 
 @torch.inference_mode()
@@ -46,7 +65,9 @@ def infer(net, images: list[np.ndarray], intrinsics: np.ndarray | None = None, e
     """images: list of HxWx3 uint8 RGB. Optional known intrinsics (N,3,3) / world-to-camera extrinsics (N,4,4).
     Returns the DA3 Prediction (depth N,h,w metric for metric models; extrinsics N,3x4 or 4x4 w2c; intrinsics at
     the processed resolution; sky; conf)."""
-    return net.inference(images, intrinsics=intrinsics, extrinsics=extrinsics, process_res=res)
+    # bf16 matmuls: 2x faster on a 12 GB laptop GPU (fp32 weights kept: a full .to(bf16) breaks DA3's layer norms)
+    with torch.autocast("cuda", dtype=torch.bfloat16, enabled=torch.cuda.is_available()):
+        return net.inference(images, intrinsics=intrinsics, extrinsics=extrinsics, process_res=res)
 
 
 def _umeyama(src: np.ndarray, dst: np.ndarray):

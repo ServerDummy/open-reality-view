@@ -44,7 +44,7 @@ def main() -> None:
     import faulthandler
     import signal
 
-    faulthandler.register(signal.SIGUSR1, all_threads=True)  # `kill -USR1 <pid>`: print every thread's stack (hangs)
+    if hasattr(faulthandler, "register"): faulthandler.register(signal.SIGUSR1, all_threads=True)  # `kill -USR1 <pid>`: print every thread's stack (hangs)
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="configs/phase1_live.yaml")
     ap.add_argument("--log_path")
@@ -341,6 +341,13 @@ def main() -> None:
         snap, gc, t_ref, tex = None, None, None, None
         if upd is not None:
             static, dyn_obs, boxes, t_ref = upd
+            if args.save_world and dyn_obs is not None:  # raw movers of this geometry update (offline renderer)
+                wd_ = Path(args.save_world).expanduser()
+                (wd_ / "movers").mkdir(parents=True, exist_ok=True)
+                np.savez(wd_ / "movers" / f"{fs.tick_idx:05d}.npz", xyz=dyn_obs.xyz.cpu().numpy().astype(np.float32),
+                         rgb=(dyn_obs.rgb.clamp(0, 1) * 255).byte().cpu().numpy(),
+                         radius=dyn_obs.radius.cpu().numpy().astype(np.float16),
+                         T_we=np.asarray(fs.T_world_ego_at_tick, np.float64), t=float(fs.tick_ts_ns / 1e9))
             ego = torch.tensor(fs.T_world_ego_at_tick[:3, 3], dtype=torch.float32, device=dev)
             if boxes is None:  # photos-only: moving pixels form a transient layer; clear static copies near them
                 gmap.carve_near(dyn_obs.xyz)
@@ -699,7 +706,7 @@ def main() -> None:
                          xyz=torch.cat([mov_xyz_d, car_w]).cpu().numpy().astype(np.float32),
                          rgb=(torch.cat([mov_rgb_d, car_rgb]).clamp(0, 1) * 255).byte().cpu().numpy(),
                          radius=torch.cat([mov_rad_d, car_rad]).cpu().numpy().astype(np.float16),
-                         T_we=np.asarray(T_we, np.float64), t=float(t))
+                         T_we=np.asarray(T_we, np.float64), t=float(t), n_car=int(len(car_w)))
             alpha_map, depth_map = out.alpha, out.depth  # the map as rendered, before any fill / mosaic / live paint
             if tex_views is not None:  # camera-resolution texture from the real photos
                 T_wc_v = torch.tensor(T_we @ T_ego_cam, dtype=torch.float32, device=dev)

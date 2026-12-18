@@ -1,0 +1,117 @@
+# Light settings: run on a laptop, Apple Silicon or CPU only. Same pipeline as reality_view_av2.yaml with a smaller
+# picture, coarser sampling, the small depth model and NO repair pass. Lower quality: small gaps stay open and
+# thinly seen surfaces are rougher. Only permissively licensed model weights are used here
+# (depth-anything/Depth-Anything-V2-Small-hf, Apache-2.0); the Argoverse 2 data is still non-commercial.
+#
+#   python scripts/run_live.py --config configs/reality_view_av2_light.yaml --log_path ~/data/av2/<LOG_ID> --headless --tour
+#   RV_DEVICE=cpu ... forces the CPU; add `max_ticks: 40` below for a first short test (2 seconds of driving).
+car_voxel_m: 0.02
+decode_scale: 1
+depth_fusion: depth-anything/Depth-Anything-V2-Small-hf
+depth_fusion_long_side: 518
+fill_holes: 1
+geometry_hz: 10
+hfov_deg: 75.0
+layout: demo
+log_path: ~/data/av2/d5fa4d54-74ba-369c-a758-636441ad7f07
+map_keep: best
+map_range_m: 120.0
+max_age_s: 30.0
+max_radius_px: 8
+max_range_m: 100.0
+max_skew_ms: 55.0
+max_static: 8000000
+min_show: 2
+near_m: 5.0
+object_voxel_m: 0.025
+painter_h: 360
+painter_mode: fill
+painter_w: 640
+projective_texture: false
+rate_hz: null
+realtime: false
+refine_mode: masked
+refine_strength: 0.5
+render_h: 540
+render_w: 960
+sky_panorama: true
+speed: 1.0
+stride: 4
+symmetry: true
+sync_geometry: true
+texture_memory: false
+texture_memory_interval_s: 0.5
+texture_memory_slots: 6
+vehicle_completion: true
+voxel_m: 0.05
+# v4: quality pass (W18-W21)
+min_neighbors: 20          # floater filter: hide isolated flying pixels / sky dots (3x3x3 cells of 25 cm)
+neighbor_cell_m: 0.25
+carve_ground_recent_s: 1.0 # keep old clean road under movers; drop only recent (shadowed) observations
+ground_fill: true          # never-seen road continues the surrounding asphalt (push-pull), no grey patches
+contact_shadows: true      # soft contact shadow under every vehicle
+shadow_strength: 0.15
+dense_movers: false        # pixel-dense pedestrians / moving cars (per-object re-scaled AI depth inside the box)
+object_refresh_m: 0.0      # re-observed object parts replace old points (no ghost shells)
+ego_car: pbr               # detailed crossover body with real-sky reflections
+refine: null                # no repair pass in the light settings
+# v6: temporal consistency (W27-)
+appearance_cache: false    # W31: world-space Difix distillation. Unanchored = feedback loop (baked fake signs, purple road); anchored = blocky road. Off
+app_cell_m: 0.05
+app_beta: 0.3
+stabilize: true            # motion-aware reprojection of the previous final frame (static: depth+pose, cars: box velocity, ego car: rig)
+stab_alpha: 0.9
+stab_alpha_mover: 0.4
+# v7 (W34): map holes whose ground lies far behind the road around them (above roofs, between buildings) are not
+# road: they show the horizon haze of the sky panorama instead of grey asphalt
+behind_fill: true
+far_field_el_deg: 0.0      # far-field band in the panorama (-6): tested, distant trees became blurry smudges -> off
+# v8 (W36): plain road under / around cars. Road-level voxels keep their brightest near-best observation (shadows of
+# passing cars / people are not baked in); synthetic contact shadow only a faint touch (0.15) instead of a dark pad
+shadow_free_ground: true
+# r1 (from the v8 baseline, one change): solid body under sparse scanned car points (holes in car bodies)
+completion_underlay: true
+# r3 = r1 + one change: sky needs zero depth-model disparity as well as sky colour (dots on bright walls, loose sky dots)
+sky_from_depth: true
+# r4 = r3 + one change: stored points the cameras keep seeing sky through are removed (loose dots at edges / top)
+sky_vote: true
+# r5 = r4 + one change: thin things against the sky above 4 m (overhead wires, twig tips) are not mapped (strings of dots)
+sky_thin_filter: true
+# r10 = r5 + one fix: the road height comes from the map (the ego frame sits ~0.3 m above the road; the road fill
+# sampled kerb tops / car undersides instead of asphalt, so filled patches did not match the road)
+ground_from_map: true
+# r11 = r10 + one change: loose dots (road sprinkles at hole rims, dark hole fringes, isolated specks) go to the fill
+clean_render: true
+
+# r18 = r11 + ego car fix (r14 + r16: neutral daylight, mid-grey paint) + one change: the filled-in car body has a
+# painted roof (the template had a black glass roof that showed through sparse roof points as black speckle)
+ego_sky_tint: 0.25
+ego_light: 1.2
+ego_paint: [0.46, 0.47, 0.49]
+completion_paint_roof: true
+
+# r21 = r18 + one change: cameras are matched in BRIGHTNESS only (no colour cast), common level = middle of all cameras.
+# The front centre camera renders the road ~30 % darker than its neighbours: dark strip along our own path (bus clip)
+harmonize: true
+harmonize_lum: true
+
+# r23 = r21 + one change: MOVING vehicles keep only their last 0.8 s of scan points (older scans carry box-pose error
+# and stack into a smeared, stretched shape: the truck crossing in the turn clip)
+object_keep_moving_s: 0.8
+# r24 = r23 limited to vehicles at least 5.2 m long (vans, trucks, buses): ordinary cars keep their full memory
+object_keep_moving_min_len_m: 5.2
+
+# r25 = r24 + one change: mixed pixels at depth edges (short ramps between a thin thing and its background) are not
+# mapped: loose dots round poles, trunks and parked cars
+depth_edge_filter: 0.02
+
+# r27 = r25 + one change: moving vehicles at least 7.5 m long (trucks, buses) keep only 0.3 s of scans; their stacked
+# scans slide along the body and smear it. Vans and long cars (5.2-7.5 m; the turn-clip van is 6.6-7.3 m) stay at 0.8 s (shorter gives them a striped bonnet)
+object_keep_moving_long_s: 0.3
+object_keep_moving_long_len_m: 7.5
+
+# r32: glass. A plane is fitted to the wall round every window; pane pixels that lie behind it, have no depth or
+# were called sky are put on that plane (min wall support 0.5)
+glass_planes: 0.5
+
+max_ticks: 40
